@@ -20,7 +20,7 @@ export async function GET() {
   const { data, error } = await admin
     .from("pagos")
     .select(
-      "id, profile_id, referencia, monto, metodo, receipt_name, estado, motivo_rechazo, created_at, culqi_charge_id, profiles(full_name)",
+      "id, profile_id, referencia, monto, metodo, receipt_name, estado, motivo_rechazo, created_at, culqi_charge_id, profiles:profiles!pagos_profile_id_fkey(full_name)",
     )
     .order("created_at", { ascending: false })
 
