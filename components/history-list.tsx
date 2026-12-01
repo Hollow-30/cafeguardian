@@ -63,8 +63,10 @@ export function ResultFilter({
 export function HistoryCard({ entry }: { entry: HistoryEntry }) {
   const label = diagnosisCopy.labels[entry.label]
   const [thumb, setThumb] = useState(entry.imageUrl)
+  const [broken, setBroken] = useState(false)
 
   useEffect(() => {
+    setBroken(false)
     if (entry.imageUrl) {
       setThumb(entry.imageUrl)
       return
@@ -81,8 +83,10 @@ export function HistoryCard({ entry }: { entry: HistoryEntry }) {
       className="flex min-h-32 items-center gap-4 rounded-2xl border border-coffee-100 bg-white p-4 transition hover:border-coffee-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-coffee-700/20"
     >
       <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-coffee-50">
-        {thumb ? (
-          <img src={thumb} alt={`Hoja con resultado ${label}`} className="size-full object-cover" />
+        {thumb && !broken ? (
+          <img src={thumb} alt={`Hoja con resultado ${label}`} className="size-full object-cover" onError={() => setBroken(true)} />
+        ) : broken ? (
+          <Leaf className="size-8 text-coffee-700" role="img" aria-label={historyCopy.imageUnavailable} />
         ) : (
           <Leaf className="size-8 text-coffee-700" aria-hidden="true" />
         )}
@@ -117,7 +121,7 @@ export function EmptyState() {
   )
 }
 
-export function HistoryList() {
+export function HistoryList({ isAdmin = false }: { isAdmin?: boolean }) {
   const [items, setItems] = useState<HistoryEntry[]>([])
   const [filter, setFilter] = useState<"all" | DiagnosisKey>("all")
   const [page, setPage] = useState(1)
@@ -162,7 +166,7 @@ export function HistoryList() {
       <div className="mx-auto flex max-w-xl flex-col gap-6">
         <header>
           <p className="text-sm font-semibold uppercase tracking-[0.16em] text-coffee-700">Café Guardián</p>
-          <h1 className="mt-2 text-3xl font-bold text-coffee-950">{historyCopy.title}</h1>
+          <h1 className="mt-2 text-3xl font-bold text-coffee-950">{isAdmin ? historyCopy.adminTitle : historyCopy.title}</h1>
           <p className="mt-3 text-base leading-6 text-slate-600">
             Revisa tus diagnósticos guardados en la nube y los que quedaron offline en este dispositivo.
           </p>

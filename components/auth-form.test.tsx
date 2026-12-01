@@ -18,7 +18,7 @@ function submit(mode: "login" | "register" = "login") {
   if (mode === "register") fireEvent.change(screen.getByLabelText("Nombre completo"), { target: { value: "Ana" } })
   fireEvent.change(screen.getByLabelText("Correo electrónico"), { target: { value: "ana@example.com" } })
   fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "clave123" } })
-  fireEvent.click(screen.getByRole("button", { name: mode === "login" ? "Ingresar al panel" : "Crear mi cuenta" }))
+  fireEvent.click(screen.getByRole("button", { name: mode === "login" ? "Ingresar" : "Crear mi cuenta" }))
 }
 
 describe("acceso desde la portada", () => {
@@ -61,7 +61,7 @@ describe("acceso desde la portada", () => {
     render(<AuthForm mode="login" />)
     submit()
     expect(await screen.findByRole("alert")).toHaveTextContent("Revisa tu conexión")
-    expect(screen.getByRole("button", { name: "Ingresar al panel" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Ingresar" })).toBeEnabled()
   })
   it("permite mostrar la contraseña y volver a la portada", () => {
     render(<AuthForm mode="login" />)

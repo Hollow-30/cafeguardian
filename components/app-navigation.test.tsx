@@ -44,11 +44,27 @@ describe("AppNavigation", () => {
     expect(screen.getByRole("link", { name: "Inicio" })).toHaveAttribute("href", "/")
     expect(screen.getByRole("link", { name: "Historial" })).toHaveAttribute("aria-current", "page")
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú de usuario" }))
-    expect(screen.getByRole("link", { name: "Planes" })).toHaveAttribute("href", "/planes")
-    expect(screen.getByRole("link", { name: "Mis pagos" })).toHaveAttribute("href", "/mis-pagos")
+    expect(screen.getByRole("link", { name: "Mi cuenta" })).toHaveAttribute("href", "/account")
     expect(screen.getByRole("link", { name: "Panel del equipo" })).toHaveAttribute("href", "/panel")
     expect(screen.queryByRole("link", { name: "Ingresar" })).not.toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "Crear cuenta" })).not.toBeInTheDocument()
+  })
+
+  it("el superadministrador no ve «Planes» ni «Mis pagos» en su menú", () => {
+    render(<AppNavigation role="superadministrador" user={{ email: "ana@example.com" }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menú de usuario" }))
+
+    expect(screen.queryByRole("link", { name: "Planes" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Mis pagos" })).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Centro de ayuda" })).toHaveAttribute("href", "/ayuda")
+  })
+
+  it("el caficultor sí ve «Planes» y «Mis pagos» en su menú", () => {
+    render(<AppNavigation role="caficultor" user={{ email: "ana@example.com" }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menú de usuario" }))
+
+    expect(screen.getByRole("link", { name: "Planes" })).toHaveAttribute("href", "/planes")
+    expect(screen.getByRole("link", { name: "Mis pagos" })).toHaveAttribute("href", "/mis-pagos")
   })
 
   const enlacesPrincipales = () =>

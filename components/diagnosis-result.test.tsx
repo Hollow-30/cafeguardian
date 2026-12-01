@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
-import { DiagnosisResult } from "./diagnosis-result"
+import { DiagnosisResult, NextStepCard } from "./diagnosis-result"
 import { createLeafClassifier } from "@/lib/diagnosis/classifyLeaf"
 import { createMockProvider, type MockScenario } from "@/lib/diagnosis/mock"
+
+describe("Siguiente paso", () => {
+  it("no muestra el marcador interno de validación", () => {
+    const html = renderToStaticMarkup(<NextStepCard inconclusive={false} />)
+    expect(html).toContain("Siguiente paso")
+    expect(html).toContain("vuelve a revisar tus hojas bajas en unos días")
+    expect(html).not.toMatch(/por validar/i)
+    expect(html).not.toContain("[")
+  })
+})
 
 describe("classification consumer compatibility", () => {
   it("redondea la confianza mostrada y accesible a dos decimales", () => {
