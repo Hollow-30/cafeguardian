@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { CheckCircle2, FileUp, ShieldCheck } from "lucide-react"
-import { paymentContent as copy } from "@/content/payments"
+import { hasPendingPaymentData, paymentContent as copy, paymentDetails, type PaymentDetails } from "@/content/payments"
 import { compressImage } from "@/lib/image/compress"
 import { fetchMisPagos, sendPaymentToServer } from "@/lib/payments/api-client"
 import { enqueuePayment, retryOutbox } from "@/lib/payments/outbox"
@@ -25,10 +25,13 @@ type Props = {
   initialMethod?: "yape" | "transfer"
   /** Solo historial (p. ej. /mis-pagos), sin formulario de envío. */
   history?: boolean
+  /** Datos de pago; por defecto los de content/payments.ts. */
+  details?: PaymentDetails
 }
 
 /** Solo Yape/transferencia. Culqi abre desde /planes con el SDK. */
-export function ManualPayment({ initialMethod = "yape", history = false }: Props) {
+export function ManualPayment({ initialMethod = "yape", history = false, details = paymentDetails }: Props) {
+  const paymentDataPending = hasPendingPaymentData(details)
   const [step, setStep] = useState(0)
   const [method, setMethod] = useState<"yape" | "transfer">(initialMethod)
   const [file, setFile] = useState<File | null>(null)
@@ -151,8 +154,12 @@ export function ManualPayment({ initialMethod = "yape", history = false }: Props
                     }`}
                   >
                     {copy.yapeTitle}
-                    <span className="mt-1 block text-sm font-normal">{copy.yapeNumber}</span>
-                    <span className="mt-1 block text-sm font-normal">{copy.qrLabel}</span>
+                    {!paymentDataPending && (
+                      <>
+                        <span className="mt-1 block text-sm font-normal">{details.yapeNumero}</span>
+                        <span className="mt-1 block text-sm font-normal">QR de Yape: {details.yapeQr}</span>
+                      </>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -163,10 +170,24 @@ export function ManualPayment({ initialMethod = "yape", history = false }: Props
                     }`}
                   >
                     {copy.transferTitle}
-                    <span className="mt-1 block text-sm font-normal">{copy.bankData}</span>
+                    {!paymentDataPending && (
+                      <span className="mt-1 block text-sm font-normal">
+                        Banco: {details.banco} · Cuenta: {details.cuenta} · Titular: {details.titular}
+                      </span>
+                    )}
                   </button>
                 </div>
-                <button type="button" onClick={() => setStep(1)} className="min-h-12 rounded-xl bg-coffee-800 px-5 py-3 font-bold text-white hover:bg-coffee-900">
+                {paymentDataPending && (
+                  <p role="status" className="rounded-xl bg-coffee-50 p-3 text-sm font-semibold text-coffee-950">
+                    {copy.paymentDataPending}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={paymentDataPending}
+                  onClick={() => setStep(1)}
+                  className="min-h-12 rounded-xl bg-coffee-800 px-5 py-3 font-bold text-white hover:bg-coffee-900 disabled:cursor-not-allowed disabled:opacity-60"
+                >
                   {copy.next}
                 </button>
               </section>

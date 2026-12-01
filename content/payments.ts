@@ -13,9 +13,7 @@ export const paymentContent = {
   cardSuccess: "Pago aceptado. Premium activado.",
   culqiKeysMissing:
     "Faltan llaves Culqi en .env (NEXT_PUBLIC_CULQI_PUBLIC_KEY y CULQI_SECRET_KEY).",
-  yapeNumber: "[Por definir]",
-  qrLabel: "QR de Yape: [Por definir]",
-  bankData: "Banco: [Por definir] · Cuenta: [Por definir] · Titular: [Por definir]",
+  paymentDataPending: "Los datos de pago se publicarán pronto",
   next: "Continuar",
   receiptTitle: "Sube tu comprobante",
   receiptHelp: "Imagen o PDF de hasta 5 MB.",
@@ -26,4 +24,28 @@ export const paymentContent = {
   empty: "Aún no tienes solicitudes de pago.",
   reason: "Motivo del rechazo",
 } as const
+
+export type PaymentDetails = {
+  yapeNumero: string
+  yapeQr: string
+  banco: string
+  cuenta: string
+  titular: string
+}
+
+/** Datos de Yape y transferencia. Reemplaza los "[Por definir]" por los reales para habilitar el pago. */
+export const paymentDetails: PaymentDetails = {
+  yapeNumero: "[Por definir]",
+  yapeQr: "[Por definir]",
+  banco: "[Por definir]",
+  cuenta: "[Por definir]",
+  titular: "[Por definir]",
+}
+
+const PLACEHOLDER = "[Por definir]"
+
+/** Único criterio de "placeholder": un dato vacío o que todavía dice "[Por definir]". */
+export function hasPendingPaymentData(details: PaymentDetails): boolean {
+  return Object.values(details).some((value) => !value.trim() || value.includes(PLACEHOLDER))
+}
 
