@@ -7,23 +7,39 @@ import { HistoryCard, HistoryList } from "./history-list"
 
 vi.mock("@/lib/auth/current-user-client", () => ({ getCurrentUserId: async () => "u1" }))
 vi.mock("@/lib/storage/diagnosesRepo", () => ({ listDiagnoses: async () => [] }))
-vi.mock("@/lib/fotos/history-client", () => ({ fetchFotosHistorial: async () => [] }))
+const mocks = vi.hoisted(() => ({
+  fetchFotosHistorial: vi.fn(async () => []),
+  fetchDiagnosticosPanel: vi.fn(async () => ({ items: [], limit: 100, truncated: false })),
+}))
 
-afterEach(cleanup)
+vi.mock("@/lib/fotos/history-client", () => ({ fetchFotosHistorial: mocks.fetchFotosHistorial }))
+vi.mock("@/lib/panel/diagnosticos-client", () => ({ fetchDiagnosticosPanel: mocks.fetchDiagnosticosPanel }))
 
-describe("HistoryList: título según el rol", () => {
-  it("el superadministrador ve «Diagnósticos de todos»", async () => {
+afterEach(() => {
+  cleanup()
+  mocks.fetchFotosHistorial.mockClear()
+  mocks.fetchDiagnosticosPanel.mockClear()
+})
+
+describe("HistoryList: según el rol", () => {
+  it("el superadministrador ve «Diagnósticos de todos» con la lista del panel, no su historial propio", async () => {
     render(<HistoryList isAdmin />)
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Diagnósticos de todos")
-    expect(await screen.findByText("Aún no tienes diagnósticos")).toBeInTheDocument()
+    expect(screen.getByText("Todos los diagnósticos guardados en la nube por los caficultores, con su dueño y su zona.")).toBeInTheDocument()
+    expect(await screen.findByText("Todavía no hay diagnósticos guardados en la nube.")).toBeInTheDocument()
+    expect(mocks.fetchDiagnosticosPanel).toHaveBeenCalled()
+    expect(mocks.fetchFotosHistorial).not.toHaveBeenCalled()
   })
 
-  it("el caficultor sigue viendo su título", async () => {
+  it("el caficultor sigue viendo su título, su texto y su historial", async () => {
     render(<HistoryList />)
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Historial de diagnósticos")
+    expect(screen.getByText(/Revisa tus diagnósticos guardados en la nube/)).toBeInTheDocument()
     expect(await screen.findByText("Aún no tienes diagnósticos")).toBeInTheDocument()
+    expect(mocks.fetchFotosHistorial).toHaveBeenCalled()
+    expect(mocks.fetchDiagnosticosPanel).not.toHaveBeenCalled()
   })
 })
 
