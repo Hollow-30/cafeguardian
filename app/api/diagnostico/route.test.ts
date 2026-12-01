@@ -135,3 +135,17 @@ describe("diagnosis proxy", () => {
     } finally { vi.useRealTimers() }
   })
 })
+
+describe("diagnosis proxy — errores internos", () => {
+  it("si falla la verificación del plan responde 500 genérico, sin el error original", async () => {
+    vi.mocked(buildPlanEstado).mockRejectedValue(new Error("Falta SUPABASE_SERVICE_ROLE_KEY"))
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const response = await POST(request())
+    const text = JSON.stringify(await response.json())
+
+    expect(response.status).toBe(500)
+    expect(text).toContain("No pudimos verificar tu plan")
+    expect(text).not.toContain("SUPABASE_SERVICE_ROLE_KEY")
+    expect(console.error).toHaveBeenCalled()
+  })
+})

@@ -1,6 +1,7 @@
 export const diagnosisCopy = {
   confidenceThreshold: 60,
-  interval: "vuelve a revisar tus hojas bajas en unos días [por validar con asesor agrónomo]",
+  // Pendiente: validar este texto con el técnico / asesor agrónomo antes de darlo por definitivo.
+  interval: "vuelve a revisar tus hojas bajas en unos días",
   disclaimer: "Es un apoyo para decidir, no reemplaza a tu técnico",
   demo: "Resultado de demostración",
   noConclusive: "No concluyente: toma otra foto",

@@ -9,6 +9,9 @@ export const runtime = "nodejs"
 
 type Params = { params: Promise<{ id: string }> }
 
+// Los 5xx no devuelven el texto crudo del error (puede traer nombres de variables de entorno).
+const ERROR_COMPROBANTE = "No pudimos abrir el comprobante. Intenta de nuevo en unos minutos."
+
 export async function GET(_request: Request, { params }: Params) {
   const user = await getAuthUser()
   if (!user?.id) {
@@ -24,7 +27,8 @@ export async function GET(_request: Request, { params }: Params) {
     .maybeSingle()
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error("[api/pagos/:id/archivo] No se pudo leer el pago.", error)
+    return NextResponse.json({ error: ERROR_COMPROBANTE }, { status: 500 })
   }
 
   if (
@@ -48,9 +52,7 @@ export async function GET(_request: Request, { params }: Params) {
       },
     })
   } catch (readError) {
-    return NextResponse.json(
-      { error: readError instanceof Error ? readError.message : "Error al leer el comprobante." },
-      { status: 502 },
-    )
+    console.error("[api/pagos/:id/archivo] No se pudo leer el comprobante en R2.", readError)
+    return NextResponse.json({ error: ERROR_COMPROBANTE }, { status: 502 })
   }
 }

@@ -31,8 +31,10 @@ export async function GET() {
     const estado = await buildPlanEstado(supabase, user.id)
     return NextResponse.json(estado)
   } catch (error) {
+    // El 500 no devuelve el texto crudo del error (puede traer nombres de variables de entorno).
+    console.error("[api/planes/estado] No se pudo cargar el plan.", error)
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "No se pudo cargar el plan." },
+      { error: "No pudimos cargar tu plan. Intenta de nuevo en unos minutos." },
       { status: 500 },
     )
   }

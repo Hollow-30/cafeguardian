@@ -15,6 +15,10 @@ import { createClient } from "@/lib/supabase/server"
 
 export const runtime = "nodejs"
 
+// Los 5xx no devuelven el texto crudo del error (puede traer nombres de variables de entorno).
+const ERROR_LISTAR = "No pudimos cargar tus fotos. Intenta de nuevo en unos minutos."
+const ERROR_GUARDAR = "No pudimos guardar tu foto. Intenta de nuevo en unos minutos."
+
 function parseOptionalNumber(value: FormDataEntryValue | null) {
   if (value == null || value === "") return null
   const n = Number(value)
@@ -56,7 +60,8 @@ export async function GET(request: Request) {
 
   const { data, error } = await query
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error("[api/fotos] No se pudo listar las fotos.", error)
+    return NextResponse.json({ error: ERROR_LISTAR }, { status: 500 })
   }
 
   const items = (data ?? []).map((row) => {
@@ -139,10 +144,8 @@ export async function POST(request: Request) {
       )
     }
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "No se pudo verificar la cuota del plan." },
-      { status: 500 },
-    )
+    console.error("[api/fotos] No se pudo verificar la cuota del plan.", error)
+    return NextResponse.json({ error: ERROR_GUARDAR }, { status: 500 })
   }
 
   let zona: { id: string; profile_id: string; etiqueta: string } | null = null
@@ -155,7 +158,8 @@ export async function POST(request: Request) {
       .maybeSingle()
 
     if (zonaError) {
-      return NextResponse.json({ error: zonaError.message }, { status: 500 })
+      console.error("[api/fotos] No se pudo leer la zona.", zonaError)
+      return NextResponse.json({ error: ERROR_GUARDAR }, { status: 500 })
     }
     zona = data
   } else {
@@ -163,10 +167,8 @@ export async function POST(request: Request) {
       const ensured = await ensureZonaForUser(supabase as never, user.id, zonaEtiqueta)
       zona = { id: ensured.id, profile_id: user.id, etiqueta: ensured.etiqueta }
     } catch (error) {
-      return NextResponse.json(
-        { error: error instanceof Error ? error.message : "No se pudo resolver la zona." },
-        { status: 500 },
-      )
+      console.error("[api/fotos] No se pudo resolver la zona.", error)
+      return NextResponse.json({ error: ERROR_GUARDAR }, { status: 500 })
     }
   }
 
@@ -189,10 +191,8 @@ export async function POST(request: Request) {
       contentType: file.type,
     })
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Error al subir a R2" },
-      { status: 502 },
-    )
+    console.error("[api/fotos] No se pudo subir la foto a R2.", error)
+    return NextResponse.json({ error: ERROR_GUARDAR }, { status: 502 })
   }
 
   const estado = resultadoEtiqueta ? "procesada" : "pendiente"
@@ -218,7 +218,8 @@ export async function POST(request: Request) {
     .single()
 
   if (insertError || !foto) {
-    return NextResponse.json({ error: insertError?.message ?? "No se guardó el registro" }, { status: 500 })
+    console.error("[api/fotos] No se guardó el registro de la foto.", insertError)
+    return NextResponse.json({ error: ERROR_GUARDAR }, { status: 500 })
   }
 
   if (resultadoEtiqueta) {

@@ -6,6 +6,9 @@ import { createClient } from "@/lib/supabase/server"
 
 type Params = { params: Promise<{ id: string }> }
 
+// Los 5xx no devuelven el texto crudo del error (puede traer nombres de variables de entorno).
+const ERROR_IMAGEN = "No pudimos cargar la imagen. Intenta de nuevo en unos minutos."
+
 export async function GET(_request: Request, { params }: Params) {
   const user = await getAuthUser()
   if (!user?.id) {
@@ -21,7 +24,8 @@ export async function GET(_request: Request, { params }: Params) {
     .maybeSingle()
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error("[api/fotos/:id/archivo] No se pudo leer la foto.", error)
+    return NextResponse.json({ error: ERROR_IMAGEN }, { status: 500 })
   }
 
   if (!foto || !canAccessFoto({ user, fotoProfileId: foto.profile_id })) {
@@ -39,9 +43,7 @@ export async function GET(_request: Request, { params }: Params) {
       },
     })
   } catch (readError) {
-    return NextResponse.json(
-      { error: readError instanceof Error ? readError.message : "Error al leer R2" },
-      { status: 502 },
-    )
+    console.error("[api/fotos/:id/archivo] No se pudo leer la imagen en R2.", readError)
+    return NextResponse.json({ error: ERROR_IMAGEN }, { status: 502 })
   }
 }

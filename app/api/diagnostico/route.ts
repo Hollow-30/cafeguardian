@@ -80,10 +80,9 @@ export async function POST(request: Request) {
       return reply({ error: "Has usado todas tus fotos gratuitas este mes." }, 403)
     }
   } catch (error) {
-    return reply(
-      { error: error instanceof Error ? error.message : "No se pudo verificar la cuota del plan." },
-      500,
-    )
+    // El 500 no devuelve el texto crudo del error (puede traer nombres de variables de entorno).
+    console.error("[api/diagnostico] No se pudo verificar la cuota del plan.", error)
+    return reply({ error: "No pudimos verificar tu plan. Intenta de nuevo en unos minutos." }, 500)
   }
 
   let config: ReturnType<typeof serviceConfig>

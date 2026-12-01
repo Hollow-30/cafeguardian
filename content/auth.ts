@@ -4,7 +4,7 @@ export const authContent = {
   description: "Registra lo que observas en tus hojas y guarda un historial para conocer mejor tu cafetal.",
   note: "El análisis de fotos necesita conexión a internet.",
   imageAlt: "Caficultor revisando frutos de café entre las plantas",
-  login: { eyebrow: "QUÉ BUENO TENERTE DE VUELTA", title: "Ingresa a tu cuenta", description: "Continúa donde te quedaste, hoja a hoja.", submit: "Ingresar al panel", switchPrompt: "¿Aún no tienes una cuenta?", switchLabel: "Crear mi cuenta" },
+  login: { eyebrow: "QUÉ BUENO TENERTE DE VUELTA", title: "Ingresa a tu cuenta", description: "Continúa donde te quedaste, hoja a hoja.", submit: "Ingresar", switchPrompt: "¿Aún no tienes una cuenta?", switchLabel: "Crear mi cuenta" },
   register: { eyebrow: "EMPECEMOS POR TU CAFETAL", title: "Crea tu cuenta", description: "Al registrarte tienes 30 días de Premium (Prueba), sin límite de fotos.", submit: "Crear mi cuenta", switchPrompt: "¿Ya tienes una cuenta?", switchLabel: "Inicia sesión" },
   recover: {
     eyebrow: "RECUPERA TU ACCESO",
