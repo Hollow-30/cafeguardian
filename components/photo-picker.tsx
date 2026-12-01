@@ -6,6 +6,7 @@ import { ArrowLeft, Camera, CheckCircle2, Image as ImageIcon, LoaderCircle, Rota
 import { DiagnosisResult } from "@/components/diagnosis-result"
 import { Button } from "@/components/ui/button"
 import { photoCopy, quotaWarningLabel } from "@/content/photos"
+import { getCurrentUserId } from "@/lib/auth/current-user-client"
 import { classifyLeaf, type Classification } from "@/lib/diagnosis/classifyLeaf"
 import { fetchSemaforoSnapshot } from "@/lib/fotos/semaforo-snapshot"
 import { uploadFotoRegistro } from "@/lib/fotos/upload-client"
@@ -16,6 +17,7 @@ import { saveDiagnosis } from "@/lib/storage/diagnosesRepo"
 import { savePhoto } from "@/lib/storage/photosRepo"
 
 type Step = "choose" | "preview" | "processing" | "result" | "saved"
+const signInToSave = "Inicia sesión para guardar la foto."
 type PhotoPickerProps = { onBack?: () => void; onSaved?: (id: string) => void }
 
 export function CaptureTips() {
@@ -179,7 +181,10 @@ export function PhotoPicker({ onBack, onSaved }: PhotoPickerProps) {
     try {
       const compressed = await compressImage(file)
       if (typeof navigator !== "undefined" && !navigator.onLine) {
-        const saved = await savePhoto({ blob: compressed, lote })
+        // Sin conexión: queda pendiente (de este usuario) para que la sincronización la analice.
+        const userId = await getCurrentUserId()
+        if (!userId) throw new Error(signInToSave)
+        const saved = await savePhoto({ blob: compressed, lote, userId })
         setCompressedBlob(compressed)
         setPhotoId(saved.id)
         setSavedRemotely(false)
@@ -188,10 +193,11 @@ export function PhotoPicker({ onBack, onSaved }: PhotoPickerProps) {
         onSaved?.(saved.id)
         return
       }
+      // Con conexión la foto no pasa por el store de pendientes: si luego falla la subida,
+      // se guarda como diagnóstico offline (con su blob) y la sincronización lo reintenta.
       const result = await classifyLeaf(compressed)
-      const saved = await savePhoto({ blob: compressed, lote })
       setCompressedBlob(compressed)
-      setPhotoId(saved.id)
+      setPhotoId(crypto.randomUUID())
       setClassification(result)
       setStep("result")
     } catch (cause) {
@@ -204,6 +210,11 @@ export function PhotoPicker({ onBack, onSaved }: PhotoPickerProps) {
   async function saveCurrentDiagnosis() {
     if (!classification || !compressedBlob || !photoId) return
     setError("")
+    const userId = await getCurrentUserId()
+    if (!userId) {
+      setError(signInToSave)
+      return
+    }
     try {
       const semaforo = await fetchSemaforoSnapshot()
       const remote = await uploadFotoRegistro({
@@ -224,6 +235,7 @@ export function PhotoPicker({ onBack, onSaved }: PhotoPickerProps) {
         lote: lote.trim(),
         status: "synced",
         consentimientoAnonimo,
+        userId,
       })
       setSavedRemotely(true)
       setStep("saved")
@@ -240,6 +252,7 @@ export function PhotoPicker({ onBack, onSaved }: PhotoPickerProps) {
           lote: lote.trim(),
           status: "offline",
           consentimientoAnonimo,
+          userId,
         })
         setSavedRemotely(false)
         setStep("saved")

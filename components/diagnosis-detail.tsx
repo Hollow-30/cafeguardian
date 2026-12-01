@@ -6,6 +6,7 @@ import { useEffect, useState } from "react"
 import { ArrowLeft, ArrowRight, Share2, Trash2, ZoomIn, ZoomOut } from "lucide-react"
 import { diagnosisCopy, getDiagnosisOrigin } from "@/content/diagnosis"
 import { historyCopy } from "@/content/history"
+import { getCurrentUserId } from "@/lib/auth/current-user-client"
 import { formatConfidence } from "@/lib/diagnosis/presentation"
 import {
   deleteFotoHistorial,
@@ -68,7 +69,8 @@ export function DiagnosisDetail({ id }: { id: string }) {
 
     void (async () => {
       setLoading(true)
-      const localRows = await listDiagnoses()
+      const userId = await getCurrentUserId()
+      const localRows = userId ? await listDiagnoses(userId) : []
       const localEntries = localRows.map(localDiagnosisToEntry)
       let remoteEntries: HistoryEntry[] = []
       try {
@@ -127,10 +129,12 @@ export function DiagnosisDetail({ id }: { id: string }) {
         // Si falla la nube, igual se intenta local.
       }
     }
-    const local = await getDiagnosis(id)
+    const userId = await getCurrentUserId()
+    if (!userId) return
+    const local = await getDiagnosis(id, userId)
     if (local) await updateDiagnosisNote(id, value)
     else if (remoteId) {
-      const byRemote = await getDiagnosis(remoteId)
+      const byRemote = await getDiagnosis(remoteId, userId)
       if (byRemote) await updateDiagnosisNote(byRemote.id, value)
     }
   }

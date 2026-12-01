@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react"
 import { ChevronRight, Leaf } from "lucide-react"
 import { diagnosisCopy, getDiagnosisOrigin, type DiagnosisKey } from "@/content/diagnosis"
 import { filterDiagnoses, historyCopy, paginateDiagnoses, resultFilters, sortDiagnoses } from "@/content/history"
+import { getCurrentUserId } from "@/lib/auth/current-user-client"
 import { formatConfidence } from "@/lib/diagnosis/presentation"
 import { fetchFotosHistorial } from "@/lib/fotos/history-client"
 import {
@@ -128,7 +129,9 @@ export function HistoryList() {
     void (async () => {
       setLoading(true)
       setWarning("")
-      const local = (await listDiagnoses()).map(localDiagnosisToEntry)
+      // Solo los registros locales del usuario con sesión.
+      const userId = await getCurrentUserId()
+      const local = userId ? (await listDiagnoses(userId)).map(localDiagnosisToEntry) : []
       let remote: HistoryEntry[] = []
       try {
         remote = (await fetchFotosHistorial()).map(remoteFotoToEntry)

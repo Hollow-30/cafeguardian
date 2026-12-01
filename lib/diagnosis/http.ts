@@ -1,3 +1,4 @@
+import { HttpStatusError } from "@/lib/http/status-error"
 import { parseClassification, type ClassificationProvider } from "./contract"
 
 export const createHttpProvider = (): ClassificationProvider => async (blob) => {
@@ -16,7 +17,7 @@ export const createHttpProvider = (): ClassificationProvider => async (blob) => 
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({}))) as { error?: string }
     if (response.status === 403 && payload.error) {
-      throw new Error(payload.error)
+      throw new HttpStatusError(payload.error, 403)
     }
     const messages: Record<number, string> = {
       401: "Inicia sesión para analizar la foto.",
@@ -26,7 +27,10 @@ export const createHttpProvider = (): ClassificationProvider => async (blob) => 
       422: "No se pudo leer la imagen. Selecciona otra foto.",
       504: "El análisis tardó demasiado. Inténtalo de nuevo.",
     }
-    throw new Error(messages[response.status] ?? "El servicio de diagnóstico no está disponible. Inténtalo de nuevo.")
+    throw new HttpStatusError(
+      messages[response.status] ?? "El servicio de diagnóstico no está disponible. Inténtalo de nuevo.",
+      response.status,
+    )
   }
   const result = parseClassification(await response.json())
   if (result.isDemo) throw new Error("El servicio no devolvió una predicción real.")

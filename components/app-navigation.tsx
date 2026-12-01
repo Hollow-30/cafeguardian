@@ -7,6 +7,7 @@ import { ChevronDown, CircleHelp, CloudSun, CreditCard, House, ListChecks, LogOu
 import { BrandMark } from "@/components/brand-mark"
 import { navigationContent as copy } from "@/content/navigation"
 import { createClient } from "@/lib/supabase/client"
+import { deleteSyncedForUser } from "@/lib/storage/diagnosesRepo"
 import type { AuthUserLike, Role } from "@/lib/auth/roles"
 
 const icons = { home: House, semaforo: CloudSun, history: ListChecks, team: ShieldCheck, account: UserRound, plans: CreditCard, payments: Wallet, contact: Phone, support: MessageCircle, help: CircleHelp }
@@ -43,6 +44,8 @@ export function AppNavigation({ role, user }: { role: Role | null; user?: AuthUs
     try {
       const { error } = await createClient().auth.signOut()
       if (error) throw error
+      // Lo ya subido a la nube se borra del dispositivo; lo pendiente queda oculto por userId.
+      if (user?.id) await deleteSyncedForUser(user.id).catch(() => undefined)
       router.replace("/login")
       router.refresh()
     } catch {
