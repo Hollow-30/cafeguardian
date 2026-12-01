@@ -11,6 +11,10 @@ export const runtime = "nodejs"
 
 const AMOUNT = 12
 
+// Los 5xx no devuelven el texto crudo del error ni nombres de variables de entorno.
+const ERROR_PAGO = "No pudimos completar el pago en este momento. Intenta de nuevo en unos minutos."
+const ERROR_ACTIVAR = "Tu pago se registró, pero no pudimos activar Premium. Escríbenos a soporte."
+
 /**
  * Cargo Culqi real (tkn_*) con CULQI_SECRET_KEY, o simulador local (tok_test_*) sin llaves.
  * Activa Premium mensual automáticamente (sin revisión del admin).
@@ -38,10 +42,8 @@ export async function POST(request: Request) {
   }
 
   if (isCulqiToken && !secretKey) {
-    return NextResponse.json(
-      { error: "Falta CULQI_SECRET_KEY para cobrar con Culqi." },
-      { status: 500 },
-    )
+    console.error("[api/pagos/culqi] Falta CULQI_SECRET_KEY para cobrar con Culqi.")
+    return NextResponse.json({ error: ERROR_PAGO }, { status: 500 })
   }
 
   if (isSimulatorToken && secretKey) {
@@ -84,11 +86,9 @@ export async function POST(request: Request) {
   let admin
   try {
     admin = createAdminClient()
-  } catch {
-    return NextResponse.json(
-      { error: "Falta SUPABASE_SERVICE_ROLE_KEY para activar Premium." },
-      { status: 500 },
-    )
+  } catch (error) {
+    console.error("[api/pagos/culqi] Falta SUPABASE_SERVICE_ROLE_KEY para activar Premium.", error)
+    return NextResponse.json({ error: ERROR_PAGO }, { status: 500 })
   }
 
   // Idempotencia: si el cargo ya está registrado, no duplicar.
@@ -154,19 +154,18 @@ export async function POST(request: Request) {
     .single()
 
   if (insertError || !pago) {
-    return NextResponse.json(
-      { error: insertError?.message ?? "No se pudo registrar el pago." },
-      { status: 500 },
-    )
+    console.error("[api/pagos/culqi] No se pudo registrar el pago.", insertError)
+    return NextResponse.json({ error: ERROR_PAGO }, { status: 500 })
   }
 
   try {
     await activarPremiumPerfil(admin, user.id, "premium_mensual")
   } catch (error) {
+    console.error("[api/pagos/culqi] Pago registrado, pero no se pudo activar Premium.", error)
     return NextResponse.json(
       {
         item: rowToPagoPublico(pago as never),
-        error: error instanceof Error ? error.message : "Pago registrado, pero no se pudo activar Premium.",
+        error: ERROR_ACTIVAR,
         simulated,
       },
       { status: 502 },

@@ -8,6 +8,10 @@ import { createClient } from "@/lib/supabase/server"
 
 export const runtime = "nodejs"
 
+// Los 5xx no devuelven el texto crudo del error (puede traer nombres de variables de entorno).
+const ERROR_LISTAR = "No pudimos cargar tus pagos. Intenta de nuevo en unos minutos."
+const ERROR_REGISTRAR = "No pudimos registrar tu pago. Intenta de nuevo en unos minutos."
+
 export async function GET() {
   const user = await getAuthUser()
   if (!user?.id) return NextResponse.json({ error: "No autenticado" }, { status: 401 })
@@ -19,7 +23,10 @@ export async function GET() {
     .eq("profile_id", user.id)
     .order("created_at", { ascending: false })
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error("[api/pagos] No se pudo listar los pagos.", error)
+    return NextResponse.json({ error: ERROR_LISTAR }, { status: 500 })
+  }
   return NextResponse.json({ items: (data ?? []).map((row) => rowToPagoPublico(row as never)) })
 }
 
@@ -57,10 +64,8 @@ export async function POST(request: Request) {
   try {
     await uploadFotoObject({ key: storagePath, body: bytes, contentType })
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "No se pudo guardar el comprobante." },
-      { status: 500 },
-    )
+    console.error("[api/pagos] No se pudo subir el comprobante a R2.", error)
+    return NextResponse.json({ error: ERROR_REGISTRAR }, { status: 500 })
   }
 
   const supabase = await createClient()
@@ -82,7 +87,8 @@ export async function POST(request: Request) {
     .single()
 
   if (error || !data) {
-    return NextResponse.json({ error: error?.message ?? "No se pudo registrar el pago." }, { status: 500 })
+    console.error("[api/pagos] No se pudo registrar el pago.", error)
+    return NextResponse.json({ error: ERROR_REGISTRAR }, { status: 500 })
   }
 
   return NextResponse.json({ item: rowToPagoPublico(data as never) }, { status: 201 })

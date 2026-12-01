@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const getAuthUser = vi.fn()
 const createClient = vi.fn()
@@ -23,7 +23,7 @@ vi.mock("@/lib/plans/estado", () => ({
 }))
 vi.mock("@/lib/r2/client", () => ({ uploadFotoObject: (input: unknown) => uploadFotoObject(input) }))
 
-import { POST } from "./route"
+import { GET, POST } from "./route"
 
 const ZONA_ID = "11111111-1111-4111-8111-111111111111"
 
@@ -102,5 +102,64 @@ describe("POST /api/fotos — confianza", () => {
     expect(respuesta.status).toBe(201)
     expect(confianzaInsertada(inserts, "fotos")).toBeNull()
     expect(confianzaInsertada(inserts, "resultados")).toBeNull()
+  })
+})
+
+describe("/api/fotos — errores internos", () => {
+  const GENERICO = "No pudimos guardar tu foto. Intenta de nuevo en unos minutos."
+
+  beforeEach(() => {
+    getAuthUser.mockReset().mockResolvedValue({ id: "u1" })
+    uploadFotoObject.mockReset().mockResolvedValue(undefined)
+    createClient.mockReset().mockResolvedValue(clienteFalso().cliente)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it("si R2 falla responde 502 con el mensaje genérico, sin el error original", async () => {
+    uploadFotoObject.mockRejectedValue(new Error("Falta R2_ACCOUNT_ID"))
+    const respuesta = await POST(pedir("98.86"))
+    const cuerpo = JSON.stringify(await respuesta.json())
+
+    expect(respuesta.status).toBe(502)
+    expect(JSON.parse(cuerpo)).toEqual({ error: GENERICO })
+    expect(cuerpo).not.toContain("R2_ACCOUNT_ID")
+    expect(console.error).toHaveBeenCalled()
+  })
+
+  it("si falla leer la zona responde 500 genérico", async () => {
+    createClient.mockResolvedValue({
+      from: () => {
+        const cadena = { select: () => cadena, eq: () => cadena, maybeSingle: async () => ({ data: null, error: { message: "relation zonas: SUPABASE_URL inválida" } }) }
+        return cadena
+      },
+    })
+    const respuesta = await POST(pedir("0.5"))
+    const cuerpo = JSON.stringify(await respuesta.json())
+
+    expect(respuesta.status).toBe(500)
+    expect(cuerpo).toContain(GENERICO)
+    expect(cuerpo).not.toContain("SUPABASE_URL")
+  })
+
+  it("GET con error de base responde 500 genérico", async () => {
+    createClient.mockResolvedValue({
+      from: () => {
+        const cadena: Record<string, unknown> = {}
+        Object.assign(cadena, {
+          select: () => cadena,
+          order: () => cadena,
+          eq: () => cadena,
+          then: (ok: (v: unknown) => void) => ok({ data: null, error: { message: "permission denied for SUPABASE_SERVICE_ROLE_KEY" } }),
+        })
+        return cadena
+      },
+    })
+    const respuesta = await GET(new Request("http://localhost/api/fotos"))
+    const cuerpo = JSON.stringify(await respuesta.json())
+
+    expect(respuesta.status).toBe(500)
+    expect(cuerpo).toContain("No pudimos cargar tus fotos")
+    expect(cuerpo).not.toContain("SUPABASE_SERVICE_ROLE_KEY")
   })
 })

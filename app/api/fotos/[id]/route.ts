@@ -7,6 +7,11 @@ import { createClient } from "@/lib/supabase/server"
 
 type Params = { params: Promise<{ id: string }> }
 
+// Los 5xx no devuelven el texto crudo del error (puede traer nombres de variables de entorno).
+const ERROR_LEER = "No pudimos cargar esta foto. Intenta de nuevo en unos minutos."
+const ERROR_NOTA = "No pudimos guardar la nota. Intenta de nuevo en unos minutos."
+const ERROR_BORRAR = "No pudimos eliminar la foto. Intenta de nuevo en unos minutos."
+
 export async function GET(_request: Request, { params }: Params) {
   const user = await getAuthUser()
   if (!user?.id) {
@@ -24,7 +29,8 @@ export async function GET(_request: Request, { params }: Params) {
     .maybeSingle()
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error("[api/fotos/:id] No se pudo leer la foto.", error)
+    return NextResponse.json({ error: ERROR_LEER }, { status: 500 })
   }
 
   if (!foto || !canAccessFoto({ user, fotoProfileId: foto.profile_id })) {
@@ -75,7 +81,10 @@ export async function PATCH(request: Request, { params }: Params) {
     .eq("id", id)
     .maybeSingle()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error("[api/fotos/:id] No se pudo leer la foto para la nota.", error)
+    return NextResponse.json({ error: ERROR_NOTA }, { status: 500 })
+  }
   if (!foto || !canAccessFoto({ user, fotoProfileId: foto.profile_id })) {
     return NextResponse.json({ error: "Acceso denegado" }, { status: 403 })
   }
@@ -90,7 +99,8 @@ export async function PATCH(request: Request, { params }: Params) {
     .single()
 
   if (updateError || !updated) {
-    return NextResponse.json({ error: updateError?.message ?? "No se pudo guardar la nota." }, { status: 500 })
+    console.error("[api/fotos/:id] No se pudo guardar la nota.", updateError)
+    return NextResponse.json({ error: ERROR_NOTA }, { status: 500 })
   }
 
   return NextResponse.json({
@@ -126,7 +136,8 @@ export async function DELETE(_request: Request, { params }: Params) {
     .maybeSingle()
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error("[api/fotos/:id] No se pudo leer la foto para borrarla.", error)
+    return NextResponse.json({ error: ERROR_BORRAR }, { status: 500 })
   }
 
   if (!foto || !canAccessFoto({ user, fotoProfileId: foto.profile_id })) {
@@ -136,15 +147,14 @@ export async function DELETE(_request: Request, { params }: Params) {
   try {
     await deleteFotoObject(foto.storage_path)
   } catch (deleteError) {
-    return NextResponse.json(
-      { error: deleteError instanceof Error ? deleteError.message : "Error al borrar en R2" },
-      { status: 502 },
-    )
+    console.error("[api/fotos/:id] No se pudo borrar la foto en R2.", deleteError)
+    return NextResponse.json({ error: ERROR_BORRAR }, { status: 502 })
   }
 
   const { error: dbError } = await supabase.from("fotos").delete().eq("id", foto.id)
   if (dbError) {
-    return NextResponse.json({ error: dbError.message }, { status: 500 })
+    console.error("[api/fotos/:id] No se pudo borrar el registro.", dbError)
+    return NextResponse.json({ error: ERROR_BORRAR }, { status: 500 })
   }
 
   await supabase.from("eventos").insert({
