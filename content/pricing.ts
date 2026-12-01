@@ -1,6 +1,8 @@
 export type PlanFeatureValue = "included" | "limited" | "excluded"
 
 export type PlanComparisonRow = {
+  /** Identificador estable para leer una fila desde el código (por ejemplo, "notes"). */
+  key?: string
   label: string
   free: PlanFeatureValue
   freeDetail?: string
@@ -32,6 +34,7 @@ export const pricingContent = {
       premium: "included",
     },
     {
+      key: "notes",
       label: "Notas en tus registros",
       free: "excluded",
       premium: "included",

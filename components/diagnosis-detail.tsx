@@ -3,10 +3,12 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { ArrowLeft, ArrowRight, Share2, Trash2, ZoomIn, ZoomOut } from "lucide-react"
+import { ArrowLeft, ArrowRight, ImageOff, Share2, Trash2, ZoomIn, ZoomOut } from "lucide-react"
 import { diagnosisCopy, getDiagnosisOrigin } from "@/content/diagnosis"
-import { historyCopy } from "@/content/history"
+import { historyCopy, noteCopy } from "@/content/history"
 import { getCurrentUserId } from "@/lib/auth/current-user-client"
+import { planIncludesNotes } from "@/lib/plans/features"
+import type { PlanEstadoResponse } from "@/lib/plans/estado"
 import { formatConfidence } from "@/lib/diagnosis/presentation"
 import {
   deleteFotoHistorial,
@@ -50,12 +52,20 @@ export async function shareDiagnosis(entry: HistoryEntry, imageUrl: string) {
   return "fallback" as const
 }
 
+/** Quién puede escribir notas: se decide con el plan (tabla de planes), solo en la interfaz. */
+type NotesAccess = "loading" | "allowed" | "blocked" | "unknown"
+const NOTE_SAVED_MS = 3000
+
 export function DiagnosisDetail({ id }: { id: string }) {
   const router = useRouter()
   const [entry, setEntry] = useState<HistoryEntry | null>(null)
   const [all, setAll] = useState<HistoryEntry[]>([])
   const [note, setNote] = useState("")
+  const [savedNote, setSavedNote] = useState("")
+  const [noteStatus, setNoteStatus] = useState<"idle" | "saved" | "error">("idle")
+  const [notesAccess, setNotesAccess] = useState<NotesAccess>("loading")
   const [imageUrl, setImageUrl] = useState("")
+  const [imageBroken, setImageBroken] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [shareMessage, setShareMessage] = useState("")
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -94,6 +104,8 @@ export function DiagnosisDetail({ id }: { id: string }) {
       setAll(merged.length ? merged : current ? [current] : [])
       setEntry(current)
       setNote(current?.note ?? "")
+      setSavedNote(current?.note ?? "")
+      setImageBroken(false)
 
       if (current?.imageUrl) {
         setImageUrl(current.imageUrl)
@@ -112,6 +124,34 @@ export function DiagnosisDetail({ id }: { id: string }) {
     }
   }, [id])
 
+  useEffect(() => {
+    let active = true
+    void (async () => {
+      try {
+        const response = await fetch("/api/planes/estado", { credentials: "same-origin", cache: "no-store" })
+        const body = (await response.json().catch(() => null)) as PlanEstadoResponse | null
+        if (!active) return
+        if (!response.ok || !body?.status) {
+          setNotesAccess("unknown")
+          return
+        }
+        setNotesAccess(planIncludesNotes(body.status.plan) ? "allowed" : "blocked")
+      } catch {
+        if (active) setNotesAccess("unknown")
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (noteStatus !== "saved") return
+    const timer = setTimeout(() => setNoteStatus("idle"), NOTE_SAVED_MS)
+    return () => clearTimeout(timer)
+  }, [noteStatus])
+
+  const canEditNote = notesAccess === "allowed"
   const index = entry ? all.findIndex((item) => item.id === entry.id) : -1
   const previous = index > 0 ? all[index - 1] : undefined
   const next = index >= 0 && index < all.length - 1 ? all[index + 1] : undefined
@@ -120,23 +160,39 @@ export function DiagnosisDetail({ id }: { id: string }) {
     : ""
 
   async function persistNote(value: string) {
-    setNote(value)
+    if (!canEditNote || value === savedNote) return
+    setNoteStatus("idle")
+    let failed = false
     const remoteId = entry?.remoteId ?? (entry?.source === "remote" ? entry.id : null)
     if (remoteId) {
       try {
         await updateFotoNota(remoteId, value)
-      } catch {
-        // Si falla la nube, igual se intenta local.
+      } catch (cause) {
+        // Si falla la nube, igual se intenta local, pero se avisa del error.
+        console.error("No se pudo guardar la nota en la nube.", cause)
+        failed = true
       }
     }
-    const userId = await getCurrentUserId()
-    if (!userId) return
-    const local = await getDiagnosis(id, userId)
-    if (local) await updateDiagnosisNote(id, value)
-    else if (remoteId) {
-      const byRemote = await getDiagnosis(remoteId, userId)
-      if (byRemote) await updateDiagnosisNote(byRemote.id, value)
+    try {
+      const userId = await getCurrentUserId()
+      if (userId) {
+        const local = await getDiagnosis(id, userId)
+        if (local) await updateDiagnosisNote(id, value)
+        else if (remoteId) {
+          const byRemote = await getDiagnosis(remoteId, userId)
+          if (byRemote) await updateDiagnosisNote(byRemote.id, value)
+        }
+      }
+    } catch (cause) {
+      console.error("No se pudo guardar la nota en este dispositivo.", cause)
+      failed = true
     }
+    if (failed) {
+      setNoteStatus("error")
+      return
+    }
+    setSavedNote(value)
+    setNoteStatus("saved")
   }
 
   async function removeEntry() {
@@ -191,15 +247,19 @@ export function DiagnosisDetail({ id }: { id: string }) {
         </Link>
         <h1 className="text-3xl font-bold text-coffee-950">Detalle del diagnóstico</h1>
         <div className="overflow-hidden rounded-2xl border border-coffee-100 bg-coffee-50 p-2">
-          {imageUrl ? (
+          {imageUrl && !imageBroken ? (
             <img
               src={imageUrl}
               alt={`Hoja con resultado ${diagnosisCopy.labels[entry.label]}`}
               className="max-h-[28rem] w-full object-contain transition-transform"
               style={{ transform: `scale(${zoom})` }}
+              onError={() => setImageBroken(true)}
             />
           ) : (
-            <p className="p-8 text-center text-sm text-slate-600">Sin imagen disponible.</p>
+            <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-slate-600">
+              <ImageOff className="size-10 text-coffee-700" aria-hidden="true" />
+              <p>{historyCopy.imageUnavailable}</p>
+            </div>
           )}
         </div>
         <div className="flex gap-3">
@@ -218,17 +278,34 @@ export function DiagnosisDetail({ id }: { id: string }) {
           <p className="mt-1 text-sm text-slate-600">{entry.status === "offline" ? historyCopy.offline : historyCopy.synced}</p>
           {entry.lote && <p className="mt-2 text-sm">Lote o parcela: {entry.lote}</p>}
         </section>
-        <label className="flex flex-col gap-2 font-semibold" htmlFor="diagnosis-note">
-          Nota personal
-          <textarea
-            id="diagnosis-note"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            onBlur={() => void persistNote(note)}
-            className="min-h-28 rounded-xl border border-coffee-200 p-3 font-normal outline-none focus:border-coffee-700 focus:ring-4 focus:ring-coffee-700/15"
-            placeholder="Agrega una nota para recordar este registro"
-          />
-        </label>
+        <div className="flex flex-col gap-2">
+          <label className="flex flex-col gap-2 font-semibold" htmlFor="diagnosis-note">
+            {noteCopy.label}
+            <textarea
+              id="diagnosis-note"
+              value={note}
+              readOnly={!canEditNote}
+              aria-describedby={canEditNote ? undefined : "diagnosis-note-access"}
+              onChange={(event) => setNote(event.target.value)}
+              onBlur={() => void persistNote(note)}
+              className="min-h-28 rounded-xl border border-coffee-200 p-3 font-normal outline-none read-only:bg-coffee-50 read-only:text-slate-700 focus:border-coffee-700 focus:ring-4 focus:ring-coffee-700/15"
+              placeholder={canEditNote ? noteCopy.placeholder : undefined}
+            />
+          </label>
+          {notesAccess === "blocked" && (
+            <p id="diagnosis-note-access" className="text-sm text-slate-700">
+              {noteCopy.premiumOnly}.{" "}
+              <Link href="/planes" className="font-semibold text-coffee-800 underline">{noteCopy.seePlans}</Link>
+            </p>
+          )}
+          {notesAccess === "unknown" && (
+            <p id="diagnosis-note-access" className="text-sm text-slate-700">{noteCopy.offline}.</p>
+          )}
+          <p role="status" aria-live="polite" className="min-h-5 text-sm font-semibold text-coffee-800">
+            {noteStatus === "saved" ? noteCopy.saved : ""}
+          </p>
+          {noteStatus === "error" && <p role="alert" className="text-sm text-coffee-800">{noteCopy.error}</p>}
+        </div>
         <div className="flex flex-col gap-3 sm:flex-row">
           <button
             type="button"
@@ -276,14 +353,28 @@ export function DiagnosisDetail({ id }: { id: string }) {
           </div>
         )}
         <nav aria-label="Navegar entre diagnósticos" className="flex justify-between gap-3 border-t border-coffee-100 pt-4">
-          <Link aria-disabled={!previous} className={`inline-flex min-h-12 items-center gap-2 ${previous ? "text-coffee-800 underline" : "pointer-events-none text-slate-400"}`} href={previous ? `/historial/${previous.id}` : "#"}>
-            <ArrowLeft aria-hidden="true" />
-            Anterior
-          </Link>
-          <Link aria-disabled={!next} className={`inline-flex min-h-12 items-center gap-2 ${next ? "text-coffee-800 underline" : "pointer-events-none text-slate-400"}`} href={next ? `/historial/${next.id}` : "#"}>
-            Siguiente
-            <ArrowRight aria-hidden="true" />
-          </Link>
+          {previous ? (
+            <Link className="inline-flex min-h-12 items-center gap-2 text-coffee-800 underline" href={`/historial/${previous.id}`}>
+              <ArrowLeft aria-hidden="true" />
+              Anterior
+            </Link>
+          ) : (
+            <span aria-disabled="true" className="inline-flex min-h-12 items-center gap-2 text-slate-400">
+              <ArrowLeft aria-hidden="true" />
+              Anterior
+            </span>
+          )}
+          {next ? (
+            <Link className="inline-flex min-h-12 items-center gap-2 text-coffee-800 underline" href={`/historial/${next.id}`}>
+              Siguiente
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          ) : (
+            <span aria-disabled="true" className="inline-flex min-h-12 items-center gap-2 text-slate-400">
+              Siguiente
+              <ArrowRight aria-hidden="true" />
+            </span>
+          )}
         </nav>
       </article>
     </main>
