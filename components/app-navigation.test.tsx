@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   refresh: vi.fn(),
   signOut: vi.fn(),
+  deleteSyncedForUser: vi.fn(),
 }))
 
 afterEach(cleanup)
@@ -20,6 +21,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ auth: { signOut: mocks.signOut } }),
 }))
+vi.mock("@/lib/storage/diagnosesRepo", () => ({ deleteSyncedForUser: mocks.deleteSyncedForUser }))
 
 describe("AppNavigation", () => {
   beforeEach(() => {
@@ -27,6 +29,7 @@ describe("AppNavigation", () => {
     mocks.replace.mockReset()
     mocks.refresh.mockReset()
     mocks.signOut.mockReset().mockResolvedValue({ error: null })
+    mocks.deleteSyncedForUser.mockReset().mockResolvedValue(0)
   })
 
   it("no muestra la navegación antes de iniciar sesión", () => {
@@ -113,6 +116,34 @@ describe("AppNavigation", () => {
       expect(mocks.refresh).toHaveBeenCalledOnce()
     })
     expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeEnabled()
+  })
+
+  it("al cerrar sesión limpia del dispositivo lo ya sincronizado del usuario saliente", async () => {
+    render(<AppNavigation role="caficultor" user={{ id: "u1", email: "ana@example.com" }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menú de usuario" }))
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }))
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/login"))
+    expect(mocks.deleteSyncedForUser).toHaveBeenCalledWith("u1")
+  })
+
+  it("si la limpieza local falla, igual termina de cerrar sesión", async () => {
+    mocks.deleteSyncedForUser.mockRejectedValueOnce(new Error("IndexedDB no disponible"))
+    render(<AppNavigation role="caficultor" user={{ id: "u1" }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menú de usuario" }))
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }))
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/login"))
+  })
+
+  it("no borra nada local si falla el cierre de sesión", async () => {
+    mocks.signOut.mockResolvedValueOnce({ error: new Error("offline") })
+    render(<AppNavigation role="caficultor" user={{ id: "u1" }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menú de usuario" }))
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }))
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument()
+    expect(mocks.deleteSyncedForUser).not.toHaveBeenCalled()
   })
 
   it("permite volver a intentar si falla el cierre de sesión", async () => {

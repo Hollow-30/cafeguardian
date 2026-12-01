@@ -7,7 +7,9 @@ import { PhotoPicker } from "./photo-picker"
 import { uploadFotoRegistro } from "@/lib/fotos/upload-client"
 import { saveDiagnosis } from "@/lib/storage/diagnosesRepo"
 import { classifyLeaf } from "@/lib/diagnosis/classifyLeaf"
+import { savePhoto } from "@/lib/storage/photosRepo"
 
+vi.mock("@/lib/auth/current-user-client", () => ({ getCurrentUserId: vi.fn(async () => "u1") }))
 vi.mock("@/lib/image/compress", () => ({ compressImage: vi.fn(async (file: Blob) => file) }))
 vi.mock("@/lib/storage/photosRepo", () => ({ savePhoto: vi.fn(async () => ({ id: "foto-1" })) }))
 vi.mock("@/lib/diagnosis/classifyLeaf", () => ({ classifyLeaf: vi.fn(async () => ({ label: "healthy", confidence: 88, isDemo: true })) }))
@@ -19,6 +21,8 @@ vi.mock("@/lib/fotos/upload-client", () => ({
 describe("PhotoPicker", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.clearAllMocks()
+    Object.defineProperty(globalThis.navigator, "onLine", { value: true, configurable: true })
     class TestURL extends URL {
       static createObjectURL = vi.fn(() => "blob:foto")
       static revokeObjectURL = vi.fn()
@@ -53,8 +57,39 @@ describe("PhotoPicker", () => {
         confidence: 88,
         isDemo: true,
         status: "synced",
+        userId: "u1",
       }),
     )
+    // El análisis en línea salió bien: no queda nada en el store de fotos pendientes.
+    expect(savePhoto).not.toHaveBeenCalled()
+  })
+
+  it("si falla la subida tras un análisis en línea, guarda el diagnóstico offline y no una foto pendiente", async () => {
+    vi.mocked(uploadFotoRegistro).mockRejectedValueOnce(new Error("No se pudo conectar para guardar la foto."))
+    const user = userEvent.setup()
+    const { container } = render(<PhotoPicker />)
+    await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement,
+      new File(["image"], "hoja.jpg", { type: "image/jpeg" }))
+    await user.click(screen.getByRole("button", { name: "Usar esta foto" }))
+    await user.click(await screen.findByRole("button", { name: "Guardar en historial" }))
+
+    await waitFor(() => expect(saveDiagnosis).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "offline", userId: "u1", blob: expect.any(Blob) }),
+    ))
+    expect(savePhoto).not.toHaveBeenCalled()
+  })
+
+  it("sin conexión deja la foto pendiente con el usuario actual, sin analizarla", async () => {
+    Object.defineProperty(globalThis.navigator, "onLine", { value: false, configurable: true })
+    const user = userEvent.setup()
+    const { container } = render(<PhotoPicker />)
+    await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement,
+      new File(["image"], "hoja.jpg", { type: "image/jpeg" }))
+    await user.click(screen.getByRole("button", { name: "Usar esta foto" }))
+
+    await waitFor(() => expect(savePhoto).toHaveBeenCalledWith(expect.objectContaining({ userId: "u1" })))
+    expect(classifyLeaf).not.toHaveBeenCalled()
+    expect(screen.getByText("Diagnóstico guardado en este dispositivo.")).toBeInTheDocument()
   })
 
   it("permite volver al panel", async () => {

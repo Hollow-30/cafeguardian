@@ -1,4 +1,5 @@
 import type { FotoHistoryRecord } from "@/lib/fotos/history"
+import { HttpStatusError } from "@/lib/http/status-error"
 
 export type UploadFotoRegistroInput = {
   blob: Blob
@@ -43,7 +44,7 @@ export async function uploadFotoRegistro(input: UploadFotoRegistroInput): Promis
   }
 
   if (response.status === 401) {
-    throw new Error("Inicia sesión para guardar el registro de la foto.")
+    throw new HttpStatusError("Inicia sesión para guardar el registro de la foto.", 401)
   }
 
   const payload = (await response.json().catch(() => ({}))) as {
@@ -52,7 +53,7 @@ export async function uploadFotoRegistro(input: UploadFotoRegistroInput): Promis
   }
 
   if (!response.ok || !payload.item) {
-    throw new Error(payload.error ?? "No se pudo guardar el registro de la foto.")
+    throw new HttpStatusError(payload.error ?? "No se pudo guardar el registro de la foto.", response.status)
   }
 
   return payload.item

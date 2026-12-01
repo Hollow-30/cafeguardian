@@ -91,3 +91,40 @@ describe("mergeHistoryEntries", () => {
     expect(merged[1].id).toBe("local-offline")
   })
 })
+
+describe("historial sin duplicados entre remoto y local", () => {
+  const remoto = remoteFotoToEntry({
+    id: "foto-9",
+    profile_id: "u1",
+    zona_id: "z1",
+    storage_path: "fotos/foto-9.jpg",
+    content_type: "image/jpeg",
+    byte_size: 10,
+    created_at: "2026-11-20T12:00:00.000Z",
+    resultado_etiqueta: "rust",
+    confianza: 0.9,
+    semaforo_dia: null,
+    semaforo_fecha: null,
+  })
+  const localSincronizado: HistoryEntry = {
+    id: "local-9",
+    label: "rust",
+    confidence: 90,
+    isDemo: false,
+    status: "synced",
+    createdAt: "2026-11-20T11:59:00.000Z",
+    lote: "",
+    imageUrl: "",
+    source: "local",
+    remoteId: "foto-9",
+  }
+
+  it("un diagnóstico que está en remoto y en local aparece una sola vez", () => {
+    const merged = mergeHistoryEntries([remoto], [localSincronizado])
+    expect(merged.map((item) => item.id)).toEqual(["foto-9"])
+  })
+
+  it("después de borrar lo sincronizado al cerrar sesión sigue apareciendo una sola vez", () => {
+    expect(mergeHistoryEntries([remoto], []).map((item) => item.id)).toEqual(["foto-9"])
+  })
+})

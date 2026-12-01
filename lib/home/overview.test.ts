@@ -6,6 +6,7 @@ import type { FotoHistoryRecord } from "@/lib/fotos/history"
 
 vi.mock("@/lib/storage/diagnosesRepo", () => ({ listDiagnoses: vi.fn() }))
 vi.mock("@/lib/fotos/history-client", () => ({ fetchFotosHistorial: vi.fn() }))
+vi.mock("@/lib/auth/current-user-client", () => ({ getCurrentUserId: vi.fn(async () => "u1") }))
 
 const local: StoredDiagnosis = { id: "local", photoId: "foto", blob: new Blob(), label: "rust", confidence: 80, isDemo: true, status: "offline", createdAt: "2026-11-09T12:00:00Z", lote: "Lote A" }
 const remote: FotoHistoryRecord = { id: "foto", profile_id: "u1", zona_id: "z1", storage_path: "foto.jpg", content_type: "image/jpeg", byte_size: 20, created_at: "2026-11-10T12:00:00Z", resultado_etiqueta: "healthy", confianza: .9, semaforo_dia: null, semaforo_fecha: null }
