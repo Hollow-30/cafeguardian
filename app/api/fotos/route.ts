@@ -21,6 +21,15 @@ function parseOptionalNumber(value: FormDataEntryValue | null) {
   return Number.isFinite(n) ? n : null
 }
 
+// El clasificador da la confianza en porcentaje (0-100); la base la guarda como
+// fracción 0..1 en numeric(5,4). Valores > 1 se toman como porcentaje.
+function normalizeConfianza(value: number | null): number | null | "fuera_de_rango" {
+  if (value === null) return null
+  const fraccion = value > 1 ? value / 100 : value
+  if (fraccion < 0 || fraccion > 1) return "fuera_de_rango"
+  return Math.round(fraccion * 10000) / 10000
+}
+
 export async function GET(request: Request) {
   const user = await getAuthUser()
   if (!user?.id) {
@@ -84,7 +93,7 @@ export async function POST(request: Request) {
   const zonaEtiqueta = String(form.get("zona_etiqueta") ?? "")
   const consentimientoAnonimo = String(form.get("consentimiento_anonimo") ?? "") === "true"
   const resultadoEtiqueta = String(form.get("resultado_etiqueta") ?? "") || null
-  const confianza = parseOptionalNumber(form.get("confianza"))
+  const confianza = normalizeConfianza(parseOptionalNumber(form.get("confianza")))
   const semaforoDia = String(form.get("semaforo_dia") ?? "") || null
   const semaforoFecha = String(form.get("semaforo_fecha") ?? "") || null
 
@@ -103,6 +112,10 @@ export async function POST(request: Request) {
       { error: error instanceof Error ? error.message : "Archivo inválido" },
       { status: 400 },
     )
+  }
+
+  if (confianza === "fuera_de_rango") {
+    return NextResponse.json({ error: "Confianza fuera de rango." }, { status: 400 })
   }
 
   const supabase = await createClient()
