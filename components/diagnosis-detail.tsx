@@ -3,7 +3,9 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { ArrowLeft, ArrowRight, ImageOff, Share2, Trash2, ZoomIn, ZoomOut } from "lucide-react"
+import { ArrowLeft, Share2, Trash2 } from "lucide-react"
+import { AdminDiagnosisDetail } from "@/components/admin-diagnosis-detail"
+import { DiagnosisImage, DiagnosisPager } from "@/components/diagnosis-parts"
 import { diagnosisCopy, getDiagnosisOrigin } from "@/content/diagnosis"
 import { historyCopy, noteCopy } from "@/content/history"
 import { getCurrentUserId } from "@/lib/auth/current-user-client"
@@ -56,7 +58,12 @@ export async function shareDiagnosis(entry: HistoryEntry, imageUrl: string) {
 type NotesAccess = "loading" | "allowed" | "blocked" | "unknown"
 const NOTE_SAVED_MS = 3000
 
-export function DiagnosisDetail({ id }: { id: string }) {
+/** Detalle de un diagnóstico. El superadministrador ve una vista de solo lectura con el dueño. */
+export function DiagnosisDetail({ id, isAdmin = false }: { id: string; isAdmin?: boolean }) {
+  return isAdmin ? <AdminDiagnosisDetail id={id} /> : <FarmerDiagnosisDetail id={id} />
+}
+
+function FarmerDiagnosisDetail({ id }: { id: string }) {
   const router = useRouter()
   const [entry, setEntry] = useState<HistoryEntry | null>(null)
   const [all, setAll] = useState<HistoryEntry[]>([])
@@ -65,8 +72,6 @@ export function DiagnosisDetail({ id }: { id: string }) {
   const [noteStatus, setNoteStatus] = useState<"idle" | "saved" | "error">("idle")
   const [notesAccess, setNotesAccess] = useState<NotesAccess>("loading")
   const [imageUrl, setImageUrl] = useState("")
-  const [imageBroken, setImageBroken] = useState(false)
-  const [zoom, setZoom] = useState(1)
   const [shareMessage, setShareMessage] = useState("")
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -105,7 +110,6 @@ export function DiagnosisDetail({ id }: { id: string }) {
       setEntry(current)
       setNote(current?.note ?? "")
       setSavedNote(current?.note ?? "")
-      setImageBroken(false)
 
       if (current?.imageUrl) {
         setImageUrl(current.imageUrl)
@@ -246,30 +250,7 @@ export function DiagnosisDetail({ id }: { id: string }) {
           Historial
         </Link>
         <h1 className="text-3xl font-bold text-coffee-950">Detalle del diagnóstico</h1>
-        <div className="overflow-hidden rounded-2xl border border-coffee-100 bg-coffee-50 p-2">
-          {imageUrl && !imageBroken ? (
-            <img
-              src={imageUrl}
-              alt={`Hoja con resultado ${diagnosisCopy.labels[entry.label]}`}
-              className="max-h-[28rem] w-full object-contain transition-transform"
-              style={{ transform: `scale(${zoom})` }}
-              onError={() => setImageBroken(true)}
-            />
-          ) : (
-            <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-slate-600">
-              <ImageOff className="size-10 text-coffee-700" aria-hidden="true" />
-              <p>{historyCopy.imageUnavailable}</p>
-            </div>
-          )}
-        </div>
-        <div className="flex gap-3">
-          <button type="button" aria-label="Alejar imagen" className="min-h-12 rounded-xl border border-coffee-200 px-4 hover:bg-coffee-50" onClick={() => setZoom((value) => Math.max(1, value - 0.25))}>
-            <ZoomOut aria-hidden="true" />
-          </button>
-          <button type="button" aria-label="Acercar imagen" className="min-h-12 rounded-xl border border-coffee-200 px-4 hover:bg-coffee-50" onClick={() => setZoom((value) => Math.min(2, value + 0.25))}>
-            <ZoomIn aria-hidden="true" />
-          </button>
-        </div>
+        <DiagnosisImage src={imageUrl} alt={`Hoja con resultado ${diagnosisCopy.labels[entry.label]}`} />
         <section className="rounded-2xl border border-coffee-100 p-5">
           <h2 className="text-2xl font-bold text-coffee-950">{diagnosisCopy.labels[entry.label]}</h2>
           <p className="mt-2 text-sm font-semibold">{getDiagnosisOrigin(entry.isDemo)}</p>
@@ -352,30 +333,7 @@ export function DiagnosisDetail({ id }: { id: string }) {
             </div>
           </div>
         )}
-        <nav aria-label="Navegar entre diagnósticos" className="flex justify-between gap-3 border-t border-coffee-100 pt-4">
-          {previous ? (
-            <Link className="inline-flex min-h-12 items-center gap-2 text-coffee-800 underline" href={`/historial/${previous.id}`}>
-              <ArrowLeft aria-hidden="true" />
-              Anterior
-            </Link>
-          ) : (
-            <span aria-disabled="true" className="inline-flex min-h-12 items-center gap-2 text-slate-400">
-              <ArrowLeft aria-hidden="true" />
-              Anterior
-            </span>
-          )}
-          {next ? (
-            <Link className="inline-flex min-h-12 items-center gap-2 text-coffee-800 underline" href={`/historial/${next.id}`}>
-              Siguiente
-              <ArrowRight aria-hidden="true" />
-            </Link>
-          ) : (
-            <span aria-disabled="true" className="inline-flex min-h-12 items-center gap-2 text-slate-400">
-              Siguiente
-              <ArrowRight aria-hidden="true" />
-            </span>
-          )}
-        </nav>
+        <DiagnosisPager previousId={previous?.id} nextId={next?.id} />
       </article>
     </main>
   )

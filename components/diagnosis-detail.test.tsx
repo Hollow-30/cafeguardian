@@ -178,3 +178,87 @@ describe("DiagnosisDetail: imagen rota", () => {
     expect(screen.getByText("Imagen no disponible")).toBeInTheDocument()
   })
 })
+
+describe("DiagnosisDetail: vista del caficultor sin cambios", () => {
+  it("sigue mostrando Compartir, Eliminar y la nota personal, sin datos del dueño", async () => {
+    planResponse("premium")
+    render(<DiagnosisDetail id="f2" />)
+    await screen.findByRole("heading", { name: "Detalle del diagnóstico" })
+
+    expect(screen.getByRole("button", { name: /Compartir con mi técnico/ })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /Eliminar registro/ })).toBeInTheDocument()
+    expect(notaCampo()).toBeInTheDocument()
+    expect(screen.queryByText("Dueño")).not.toBeInTheDocument()
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining("/api/panel/"), expect.anything())
+  })
+})
+
+describe("DiagnosisDetail: vista del superadministrador", () => {
+  const diagnostico = (id: string, nota: string | null = "Hojas con polvo naranja") => ({
+    id,
+    createdAt: "2026-11-30T14:00:00.000Z",
+    resultado: "rust",
+    confianza: 90,
+    lote: "Lote 3",
+    nota,
+    semaforoDia: "muy_favorable",
+    semaforoFecha: "2026-11-30",
+    imageUrl: `/api/fotos/${id}/archivo`,
+    dueno: { id: "u9", nombre: "Ana Quispe", email: "ana@ejemplo.pe", plan: "premium", planEtiqueta: "Premium", zonaId: "z1", zona: "Saposoa" },
+  })
+
+  function apiPanel(nota: string | null = "Hojas con polvo naranja") {
+    const lista = [diagnostico("a3"), diagnostico("a2", nota), diagnostico("a1")]
+    const fetchFalso = vi.fn(async (url: string) => {
+      if (url === "/api/panel/diagnosticos") return Response.json({ items: lista, limit: 100, truncated: false })
+      const id = url.split("/").pop()
+      const item = lista.find((d) => d.id === id)
+      return item ? Response.json({ item }) : Response.json({ error: "Registro no encontrado." }, { status: 404 })
+    })
+    vi.stubGlobal("fetch", fetchFalso)
+    return fetchFalso
+  }
+
+  it("muestra dueño, plan, zona, semáforo del día y la nota de solo lectura", async () => {
+    apiPanel()
+    render(<DiagnosisDetail id="a2" isAdmin />)
+
+    expect(await screen.findByText("Ana Quispe")).toBeInTheDocument()
+    expect(screen.getByText("ana@ejemplo.pe")).toBeInTheDocument()
+    expect(screen.getByText("Premium")).toBeInTheDocument()
+    expect(screen.getByText("Saposoa")).toBeInTheDocument()
+    expect(screen.getByText("Muy favorable")).toBeInTheDocument()
+    expect(screen.getByText("del 30 de noviembre")).toBeInTheDocument()
+    expect(screen.getByText("Hojas con polvo naranja")).toBeInTheDocument()
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Ver usuario en el panel" })).toHaveAttribute("href", "/panel/equipo")
+  })
+
+  it("no ofrece compartir, eliminar ni el aviso de Premium, y no consulta el plan propio", async () => {
+    const fetchFalso = apiPanel()
+    render(<DiagnosisDetail id="a2" isAdmin />)
+    await screen.findByText("Ana Quispe")
+
+    expect(screen.queryByRole("button", { name: /Compartir con mi técnico/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Eliminar registro/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Las notas están disponibles en Premium/)).not.toBeInTheDocument()
+    expect(fetchFalso).not.toHaveBeenCalledWith("/api/planes/estado", expect.anything())
+    expect(mocks.fetchFotosHistorial).not.toHaveBeenCalled()
+  })
+
+  it("sin nota muestra «Sin nota»; Anterior y Siguiente siguen la lista de todos", async () => {
+    apiPanel(null)
+    render(<DiagnosisDetail id="a2" isAdmin />)
+    await screen.findByText("Ana Quispe")
+
+    expect(screen.getByText("Sin nota")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Anterior" })).toHaveAttribute("href", "/historial/a3")
+    expect(screen.getByRole("link", { name: "Siguiente" })).toHaveAttribute("href", "/historial/a1")
+  })
+
+  it("si el registro no existe lo dice", async () => {
+    apiPanel()
+    render(<DiagnosisDetail id="nada" isAdmin />)
+    expect(await screen.findByRole("heading", { name: "Registro no encontrado" })).toBeInTheDocument()
+  })
+})

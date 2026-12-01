@@ -18,7 +18,7 @@ export type HistoryEntry = {
   blob?: Blob
 }
 
-function mapLabel(value: string | null | undefined): DiagnosisKey {
+export function mapLabel(value: string | null | undefined): DiagnosisKey {
   if (value === "healthy" || value === "rust" || value === "inconclusive") return value
   if (value === "posible_roya" || value === "roya") return "rust"
   if (value === "sana") return "healthy"
