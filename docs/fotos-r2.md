@@ -43,3 +43,7 @@ pnpm db:migrate
 ```
 
 Incluye `supabase/migrations/20261102_fotos_historial_r2.sql`.
+
+
+
+ 
